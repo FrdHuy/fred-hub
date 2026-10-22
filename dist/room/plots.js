@@ -7,29 +7,21 @@
 //   · 今天浇过水的植物头顶有几点微光
 import * as THREE from './three.js';
 import { mat, glow, box, cyl, ball, rod, group, contact, own, tilt, paint, picture } from './kit.js';
+import { BLOOM } from './flowers.js';
+import { floraOf } from './flora.js';
 import { GRASS } from './scene.js';
-import { BEDS, memorialPlants, gardenPlants, milestonesOf, wateredToday, levelOf, bedsFor, decorFor, visitorOf } from './growth.js';
+import { BEDS, memorialPlants, gardenPlants, pottedPlants, milestonesOf, wateredToday, levelOf, bedsFor, decorFor, visitorOf, dailyDue, dropsOf, rewardsOf } from './growth.js';
 import { animalModel, idle } from './animals.js';
 import { dayCount } from './memory.js';
 
 const TOP = GRASS + .045, green = () => mat('#5f9a48'), leafy = () => mat('#7fb857');
 
 // 每个品种开花时的样子：返回一朵花（原点在茎的底部）。
-const BLOOM = {
-  sunflower: (color = '#f6c12e') => group(cyl(.014, .018, .6, green(), 0, 0, 0, 5), tilt(ball(.07, leafy(), .08, .3, 0, 0), 0, 0, .6), tilt(cyl(.11, .11, .028, mat(color), 0, .6, .02, 9), 1.0, 0, 0), tilt(cyl(.055, .055, .034, mat('#7a4a22'), 0, .602, .024, 8), 1.0, 0, 0)),
-  tulip: color => group(cyl(.012, .015, .3, green(), 0, 0, 0, 5), tilt(ball(.06, leafy(), .05, .1, 0, 0), 0, 0, 1.1), cyl(.058, .03, .095, mat(color), 0, .3, 0, 6)),
-  rose: color => { const red = mat(color); return group(cyl(.012, .015, .32, green(), 0, 0, 0, 5), tilt(ball(.05, leafy(), .05, .16, 0, 0), 0, 0, .9), ball(.068, red, 0, .37, 0, 1), ball(.04, red, .01, .42, .01, 0)); },
-  lavender: (color = '#b49be0') => group(cyl(.01, .012, .26, green(), 0, 0, 0, 4), ...[0, 1, 2, 3].map(i => ball(.034 - i * .004, mat(color), 0, .26 + i * .05, 0, 0))),
-  daisy: (color = '#fffaf0') => group(cyl(.01, .013, .24, green(), 0, 0, 0, 5), tilt(cyl(.075, .075, .012, mat(color), 0, .24, .01, 8), .8, 0, 0), tilt(ball(.03, mat('#f2b632'), 0, .25, .02, 0), .8, 0, 0)),
-  // 季节限定的三种。
-  primrose: color => group(...[0, 1.6, 3.2, 4.7].map(a => { const leaf = ball(.06, leafy(), Math.cos(a) * .06, .02, Math.sin(a) * .06, 0); leaf.scale.y = .35; return leaf; }), ...[[0, .1, 0], [.05, .09, .04], [-.05, .085, -.03]].map(([x, y, z]) => cyl(.035, .035, .012, mat(color), x, y, z, 6)), ball(.012, mat('#f2b632'), 0, .11, 0, 0)),
-  cosmos: color => group(cyl(.008, .01, .55, green(), 0, 0, 0, 4), tilt(cyl(.085, .085, .01, mat(color), 0, .55, .02, 8), .6, 0, 0), tilt(ball(.022, mat('#f2b632'), 0, .555, .025, 0), .6, 0, 0)),
-  hellebore: color => group(cyl(.012, .014, .24, green(), 0, 0, 0, 5), ball(.07, mat('#4f7a3c'), 0, .08, 0, 0), tilt(cyl(.065, .022, .055, mat(color), .03, .2, .03, 6), 2.5, 0, 0), tilt(cyl(.055, .02, .05, mat(color), -.04, .18, -.02, 6), 2.6, 1, 0)),
-  hydrangea: color => { const blue = [color, color]; return group(cyl(.014, .017, .22, green(), 0, 0, 0, 5), ball(.09, leafy(), 0, .14, 0, 0), ...[[0, .3, 0], [.07, .27, .02], [-.06, .27, -.03], [.01, .26, .07]].map(([x, y, z], i) => ball(.062, mat(blue[i % 2]), x, y, z, 0))); },
-};
-const stake = () => group(box(.014, .17, .03, mat('#a8794f'), .15, 0, .13), box(.1, .065, .012, mat('#f6efe2'), .15, .13, .145));
-export function plantModel(plant, dormant) {
-  const p = group(stake());
+// 开花的样子在 flowers.js（每个品种一种造型）。
+// 小木牌：集齐了这种花所有颜色（含稀有色）的，木牌是金色的。
+const stake = gold => group(box(.014, .17, .03, mat('#a8794f'), .15, 0, .13), box(.1, .065, .012, gold ? mat('#e9c25a', { roughness: .35, metalness: .4 }) : mat('#f6efe2'), .15, .13, .145));
+export function plantModel(plant, dormant, gold = false) {
+  const p = group(stake(gold && !plant.hidden));
   if (dormant) { const snow = ball(.11, mat('#f4f7fa', { roughness: .9 }), 0, .02, 0, 0); snow.scale.y = .5; p.add(snow); return p; }            // 冬天：雪下面睡着
   if (plant.stage === 'mound') { const soil = ball(.09, mat('#5d3d28', { roughness: 1 }), 0, .01, 0, 0); soil.scale.y = .45; p.add(soil); }
   else if (plant.stage === 'sprout') p.add(cyl(.009, .012, .09, green(), 0, 0, 0, 4), tilt(ball(.035, leafy(), .03, .1, 0, 0), 0, 0, .7), tilt(ball(.035, leafy(), -.03, .1, 0, 0), 0, 0, -.7));
@@ -37,13 +29,23 @@ export function plantModel(plant, dormant) {
   else {
     // 开花：满一年多开一朵、整丛大一圈（按最多 4 年算）。
     const years = Math.min(plant.years, 4), clump = group();
-    for (let i = 0; i <= years; i++) { const flower = BLOOM[plant.species](plant.color), a = i * 2.4; flower.position.set(i ? Math.cos(a) * .1 : 0, 0, i ? Math.sin(a) * .1 : 0); flower.scale.setScalar(1 - i * .08); flower.rotation.y = a; clump.add(flower); }
+    for (let i = 0; i <= years; i++) { const flower = BLOOM[floraOf(plant.species).family](plant.color), a = i * 2.4; flower.position.set(i ? Math.cos(a) * .1 : 0, 0, i ? Math.sin(a) * .1 : 0); flower.scale.setScalar(1 - i * .08); flower.rotation.y = a; clump.add(flower); }
     clump.scale.setScalar(1 + years * .13); p.add(clump);
   }
   return p;
 }
+// 屋里窗台上的花盆（挪进屋里的花）：西墙窗台，从窗边往里排。
+const POT_AT = [.32, .64, .96, 1.28, 1.6, 1.9].map(z => [-2.86, .885, z]);
+const potModel = () => group(cyl(.06, .045, .08, mat('#c9764f')), cyl(.055, .055, .01, mat('#5d3d28'), 0, .072, 0, 8));
+// 花自己结的籽：一个小布袋，掉在那株花的脚边。
+const pouch = () => { const bag = ball(.05, mat('#c9a06a', { roughness: 1 }), 0, .045, 0, 0); bag.scale.set(1, .9, 1); return group(contact(.18, .18, .3, 0, 0, .006), bag, cyl(.012, .02, .035, mat('#c9a06a', { roughness: 1 }), 0, .08, 0, 5), cyl(.016, .016, .006, mat('#b34934'), 0, .088, 0, 6)); };
 // 里程碑：按在一起的天数自动出现的东西。
 const EXTRA = {
+  // 集齐一季限定花的奖励。
+  arch: () => { const g = group(), wood = mat('#f4ede0'); for (const x of [-.5, .5]) g.add(cyl(.03, .035, 1.3, wood, x, 0, 0, 5)); for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI; g.add(ball(.07, mat(i % 3 ? '#7fb857' : ['#f2a3bd', '#f6d74a', '#fdf6ec'][i % 3 === 0 ? (i / 3) % 3 : 0]), Math.cos(a) * .5, 1.3 + Math.sin(a) * .35, 0, 0)); } g.position.set(1.55, GRASS, 6.75); return g; },
+  windmill: () => { const blades = group(...[0, 1, 2, 3].map(i => tilt(box(.04, .26, .01, mat(['#e5484d', '#f6c945', '#5d7be0', '#fdf6ec'][i]), 0, .13, 0), 0, 0, i * Math.PI / 2))); blades.position.set(0, .9, .04); blades.name = 'blades'; const g = group(cyl(.015, .02, .9, mat('#f4ede0'), 0, 0, 0, 5), blades, contact(.4, .4, .28, 0, 0, .01)); g.position.set(6.55, GRASS, 1.9); return g; },
+  lanterns: () => { const g = group(); for (let i = 0; i < 3; i++) { const lamp = group(ball(.1, glow('#f08a3a', 1.6, '#e07a2a'), 0, .08, 0, 1), cyl(.012, .02, .04, mat('#4f7a3c'), 0, .17, 0, 4)); lamp.children[0].scale.y = .78; lamp.position.set(i * .26, 0, (i % 2) * .12); g.add(lamp); } g.position.set(-3.35, GRASS, 2.95); return g; },
+  snowglobe: () => { const glass = new THREE.Mesh(new THREE.SphereGeometry(.16, 16, 12), new THREE.MeshStandardMaterial({ color: '#e8f2ff', transparent: true, opacity: .35, roughness: .05, depthWrite: false })); glass.position.y = .24; const g = group(cyl(.14, .16, .1, mat('#8a5a3c'), 0, 0, 0, 10), glass, cyl(.0, .06, .12, mat('#3f7a52'), 0, .12, 0, 6), ball(.03, mat('#f4f7fa'), .06, .14, .02, 0)); g.position.set(-.72, .32, 3.75); return g; },
   birdhouse: () => { const g = group(cyl(.03, .04, 1.25, mat('#8a5a3c'), 0, 0, 0, 5), box(.24, .2, .2, mat('#f6efe2'), 0, 1.25, 0), tilt(box(.2, .02, .26, mat('#c4472a'), -.07, 1.47, 0), 0, 0, .6), tilt(box(.2, .02, .26, mat('#c4472a'), .07, 1.47, 0), 0, 0, -.6), rod(.035, .012, mat('#3a3d38'), 0, 1.36, .101, 'z', 8), contact(.5, .5, .3, 0, 0, .01)); g.position.set(-1.95, GRASS, 6.5); return g; },
   swing: () => { const g = group(rod(.008, 1.5, mat('#e9d9b0'), -.2, 1.15, 0, 'y', 4), rod(.008, 1.5, mat('#e9d9b0'), .2, 1.15, 0, 'y', 4), box(.5, .035, .2, mat('#b98a5e'), 0, .38, 0)); g.position.set(-1.6, GRASS, 5.05); g.rotation.y = .3; g.rotation.x = .08; return g; },
   lights: () => { const b = BEDS[1], g = group(cyl(.025, .03, .9, mat('#efe6d6'), b.x[0] - .12, GRASS, b.z[0] - .12, 5), cyl(.025, .03, .9, mat('#efe6d6'), b.x[1] + .12, GRASS, b.z[1] + .12, 5)), bulb = glow('#ffd28a', 5); for (let i = 0; i <= 8; i++) { const t = i / 8, lamp = ball(.03, bulb, b.x[0] - .12 + t * (b.x[1] - b.x[0] + .24), GRASS + .86 - Math.sin(t * Math.PI) * .22, b.z[0] - .12 + t * (b.z[1] - b.z[0] + .24), 0); lamp.castShadow = false; g.add(lamp); } return g; },
@@ -68,7 +70,8 @@ function signpost() {
 
 // garden：garden.js 的 buildGarden()（要用到里面那棵大树）。onChange(list)：可以点的东西变了（交给 interact.js）。
 // decor：屋里的摆设（猫出门那天，坐垫上的猫要不在）。
-export function createPlots(scene, garden, onChange, decor) {
+// who()：这台设备上的人是谁（每天上线的小鸟按人来）。
+export function createPlots(scene, garden, onChange, decor, who = () => '') {
   const root = group(), beds = group(); scene.add(root); root.add(beds);
   // 花圃：深色的土 + 一圈石头。已经解锁的才翻好土（锁着时按 1 级显示：纪念花圃 + 第一块）。
   function lay(level) {
@@ -85,18 +88,42 @@ export function createPlots(scene, garden, onChange, decor) {
   // 浇过水的微光：一小团慢慢浮动的亮点。
   const sparkle = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: new THREE.Color(2.4, 2.6, 1.8), size: .05, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   sparkle.frustumCulled = false; sparkle.renderOrder = 5; root.add(sparkle);
-  let data = null, dormant = false, things = [], lit = [], pour = null, guest = null;
+  // 稀有色的花：自己发光，四周飘着金色的小亮点（全景里也一眼看得到）。
+  const shine = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: new THREE.Color(3.2, 2.6, 1.2), size: .045, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  shine.frustumCulled = false; shine.renderOrder = 5; root.add(shine);
+  let data = null, dormant = false, things = [], lit = [], pour = null, guest = null, rares = [], courier = null, mill = null, flown = '';      // flown：今天这个人的小鸟已经飞来过（重画时直接停在栅栏上）
 
   function rebuild() {
     for (const old of [...growing.children]) { growing.remove(old); old.traverse(o => o.geometry?.dispose()); }
-    things = [sign]; guest = null; tree.scale.setScalar(1); delete tree.userData.entry; delete tree.userData.baseScale;
+    things = [sign]; guest = null; rares = []; courier = null; mill = null; tree.scale.setScalar(1); delete tree.userData.entry; delete tree.userData.baseScale;
     const level = data ? levelOf(data) : 1; lay(level);
     if (data) {
+      const rewards = rewardsOf(data);
+      const show = (plant, model) => {
+        model.userData.entry = { label: plant.hidden ? '？？？' : plant.title || floraOf(plant.species).name, plant, view: 45 }; model.userData.materials = own(model); growing.add(model); things.push(model);
+        if (plant.rare && plant.stage === 'bloom' && !dormant) { for (const m of model.userData.materials) if (m.color?.getHexString() === plant.color.slice(1).toLowerCase()) { m.emissive.set(plant.color); m.emissiveIntensity = 1.5; m.userData.base.glow = 1.5; } rares.push(model); }
+      };
       for (const plant of [...memorialPlants(data), ...gardenPlants(data)]) {
-        const model = plantModel(plant, dormant); model.position.set(plant.at[0], TOP, plant.at[1]); model.rotation.y = (plant.at[0] * 7 + plant.at[1] * 3) % .6 - .3;
-        model.userData.entry = { label: plant.title, plant, view: 45 }; model.userData.materials = own(model); growing.add(model); things.push(model);
+        const model = plantModel(plant, dormant, rewards.golden.has(plant.species)); model.position.set(plant.at[0], TOP, plant.at[1]); model.rotation.y = (plant.at[0] * 7 + plant.at[1] * 3) % .6 - .3;
+        show(plant, model);
       }
+      // 屋里的花盆：不受季节影响（屋里不下雪）。
+      for (const plant of pottedPlants(data)) {
+        const [x, y, z] = POT_AT[plant.pot], model = group(potModel(), plantModel(plant, false, rewards.golden.has(plant.species)));
+        model.children[1].children[0].visible = false; model.children[1].position.y = .07; model.children[1].scale.setScalar(.6);
+        model.position.set(x, y, z); show({ ...plant, at: [x, z] }, model);
+      }
+      // 花自己结的籽。
+      for (const drop of dropsOf(data)) { const bag = pouch(); bag.position.set(drop.at[0] + .16, TOP, drop.at[1] + .16); bag.userData.entry = { label: '一颗种子', drop, view: 45 }; bag.userData.materials = own(bag); growing.add(bag); things.push(bag); }
       for (const key of decorFor(level)) growing.add(EXTRA[key]());
+      for (const key of rewards.decor) { const piece = EXTRA[key](); growing.add(piece); if (key === 'windmill') mill = piece.getObjectByName('blades'); }
+      // 每天上线：一只小鸟衔着种子包飞来，落在庭院灯的灯顶上（这台设备上的人今天还没收的时候）。
+      if (dailyDue(data, who())) {
+        const bird = animalModel('bird'); bird.scale.setScalar(2); bird.add(pouch()); bird.children.at(-1).position.set(0, .16, .1); bird.children.at(-1).scale.setScalar(.7);
+        const trip = `${who()} ${new Date().toDateString()}`, born = flown === trip ? performance.now() - 3000 : performance.now(); flown = trip;
+        bird.userData = { ground: GRASS + 1.6, turn: .6, size: 2, baseScale: 2, kind: 'bird', perch: [2.3, GRASS + 1.6, 5.1], born, entry: { label: '小鸟衔来一个种子包', daily: true, view: 30 } };
+        bird.rotation.y = .6; bird.position.set(-5, 6, 10); bird.userData.materials = own(bird); growing.add(bird); things.push(bird); courier = bird;
+      }
       // 今天的访客：站在它今天的位置，点它看看它带没带种子。
       const visitor = visitorOf(data), animal = animalModel(visitor.kind);
       animal.position.set(visitor.at[0], GRASS, visitor.at[1]); animal.rotation.y = Math.PI / 4 + Math.sin(visitor.at[0] * 3) * .5;      // 大致朝着默认镜头，脸看得见
@@ -118,10 +145,18 @@ export function createPlots(scene, garden, onChange, decor) {
   // 今天浇过水的那些：算好微光的位置。
   function glint() {
     const wet = wateredToday(data); lit = things.filter(o => wet.has(o.userData.entry.plant?.id));          // 今天有人浇过就有微光
-    sparkle.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(lit.length * 9), 3)); sparkle.visible = lit.length > 0; update(0);
+    sparkle.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(lit.length * 9), 3)); sparkle.visible = lit.length > 0;
+    shine.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(rares.length * 15), 3)); shine.visible = rares.length > 0; update(0);
   }
   function update(time) {
     if (guest) idle(guest, guest.userData.kind, time);
+    if (mill) mill.rotation.z = time * 1.4;
+    // 衔着种子包的小鸟：先从天上飞过来（约 2.5 秒），落下之后原地蹦。
+    if (courier) { const u = courier.userData, t = Math.min(1, (performance.now() - u.born) / 2500), e = 1 - Math.pow(1 - t, 3); if (t < 1) { courier.position.set(-5 + (u.perch[0] + 5) * e, 6 + (u.perch[1] - 6) * e + Math.sin(t * Math.PI) * .8, 10 + (u.perch[2] - 10) * e); } else { courier.position.set(...u.perch); idle(courier, 'bird', time); } }
+    if (rares.length) {
+      const b = shine.geometry.attributes.position?.array;
+      if (b) { rares.forEach((object, i) => { for (let k = 0; k < 5; k++) { const t = time * .5 + i * 2.3 + k * 1.26; b[i * 15 + k * 3] = object.position.x + Math.sin(t) * .16; b[i * 15 + k * 3 + 1] = object.position.y + .25 + ((t * .3 + k * .2) % 1) * .4; b[i * 15 + k * 3 + 2] = object.position.z + Math.cos(t * 1.1) * .16; } }); shine.geometry.attributes.position.needsUpdate = true; }
+    }
     if (!lit.length && !pour) return;
     const a = sparkle.geometry.attributes.position?.array;
     lit.forEach((object, i) => { const tall = object === tree ? 3.3 : .5; for (let k = 0; k < 3; k++) { const t = time * .7 + i * 1.7 + k * 2.1; a[i * 9 + k * 3] = object.position.x + Math.sin(t) * .13; a[i * 9 + k * 3 + 1] = object.position.y + tall * (.55 + .25 * Math.sin(t * 1.3 + k)); a[i * 9 + k * 3 + 2] = object.position.z + Math.cos(t * .9) * .13; } });

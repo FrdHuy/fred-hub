@@ -2,7 +2,8 @@
 // 所有 2D 的东西（标签、面板、过渡幕、键盘用的按钮列表）都是 HTML，叠在画布上面，不在 canvas 里画。
 import * as THREE from './three.js';
 import { createPanel } from './panel.js';
-import { unseenFor, levelOf, UNLOCKS } from './growth.js';
+import { unseenFor, levelOf, UNLOCKS, settle, bloomingOf } from './growth.js';
+import { floraOf } from './flora.js';
 
 const WARM = new THREE.Color('#ffb066');
 
@@ -23,15 +24,23 @@ export function createInteract({ stage, view, placed, host, memory, plots, sound
   // 名字：门垫锁着时叫「钥匙」，开着时叫「锁门」；别的物件就是自己的名字。
   const nameOf = object => isKey(object) ? (memory.data ? '锁门' : '钥匙') : object.userData.entry.label;
   let things = [...placed];                                 // 可以点的东西：按配置摆的物件 + 花圃里的植物（setPlants 会换掉后面这部分）
-  function enrol(object) {
+  // 量一件东西：包围球（推近用）和头顶的位置（放标签用）。会动的（飞来的小鸟）每帧重新量。
+  function measure(object) {
+    const perch = object.userData.perch, keep = perch && object.position.clone();
+    if (perch) object.position.set(...perch);                     // 飞来的小鸟：按它要落下的地方量
     object.updateWorldMatrix(true, true);
     const bounds = new THREE.Box3(); object.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) bounds.expandByObject(o); });
-    const sphere = bounds.getBoundingSphere(new THREE.Sphere()), item = Object.assign(document.createElement('button'), { type: 'button' });
+    const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+    if (perch) { object.position.copy(keep); object.updateWorldMatrix(true, true); }
+    return { center: sphere.center, radius: sphere.radius, top: new THREE.Vector3(sphere.center.x, bounds.max.y + .14, sphere.center.z) };
+  }
+  function enrol(object) {
+    const item = Object.assign(document.createElement('button'), { type: 'button' });
     item.addEventListener('focus', () => { if (!busy) { hot = object; byKey = true; } }, { signal });
     item.addEventListener('blur', () => { if (byKey && hot === object && !busy) hot = null; }, { signal });
     item.addEventListener('click', () => activate(object), { signal });
     nav.append(item);
-    info.set(object, { center: sphere.center, radius: sphere.radius, top: new THREE.Vector3(sphere.center.x, bounds.max.y + .14, sphere.center.z), item });
+    info.set(object, { ...measure(object), item });
     level.set(object, 0);
   }
   placed.forEach(enrol);
@@ -47,15 +56,25 @@ export function createInteract({ stage, view, placed, host, memory, plots, sound
   // 开着、连上了线、这台设备还没说过自己是谁：问一次。
   const askWho = () => { const data = memory.data; if (data && memory.online && !memory.me && data.people?.length && !panel.open) panel.askWho(data.people); };
   memory.onChange(() => { if (!busy) askWho(); greet(); });
+  // 第一次在这台设备上进小屋：轻轻提示一次怎么玩。
+  try { if (!localStorage.getItem('fred-cabin-hint')) { localStorage.setItem('fred-cabin-hint', '1'); setTimeout(() => { if (!panel.open) panel.notice(matchMedia('(pointer: coarse)').matches ? '用手指拖动转一转，两指缩放，点物件看看' : '拖动可以转一转，滚轮缩放，点物件看看'); }, 1600); } } catch {}
   // 打开小屋时的小纸条：有人送了花（点一下去花瓶那里看）；花园升级了（每台设备记着自己看到的等级）。
-  let greeted = '';
+  let greeted = '', settling = false;
   function greet() {
     const data = memory.data, me = memory.me; if (!data || !memory.online || !me) return;
+    // 结算：第一次用新规则时把旧的种子换过来；升级送种子包、攒心意送种子。
+    if (!settling && settle(structuredClone(data))) { settling = true; memory.change(state => { settle(state); return state; }).catch(() => {}).finally(() => { settling = false; }); return; }
     const gifts = unseenFor(data, me), key = `${me}:${gifts.map(b => b.id).join()}`;
     if (gifts.length && key !== greeted) { greeted = key; panel.notice(`${gifts[0].from} 给你留了一束花`, { label: '去看看', run: () => { const vase = placed.find(o => o.userData.entry.memory === 'bouquets'); if (vase) activate(vase); } }); return; }
-    const level = levelOf(data); let seen = 0; try { seen = Number(localStorage.getItem('fred-cabin-level') ?? 0); localStorage.setItem('fred-cabin-level', String(level)); } catch {}
-    if (seen && level > seen) { const got = UNLOCKS.filter(([at]) => at > seen && at <= level).map(u => u[3]).join('、'); panel.notice(`花园升到 ${level} 级${got ? ` · 解锁了${got}` : ''}`); }
+    // 花开提醒：和这台设备上次看到的比，有新开的花就提一句（种子包里的花，这时才揭晓是什么）。
+    let seen = null; try { seen = JSON.parse(localStorage.getItem('fred-cabin-bloomed') ?? 'null'); } catch {}
+    const open = bloomingOf(data), fresh = seen ? open.filter(p => !seen.includes(p.id)) : [];
+    try { localStorage.setItem('fred-cabin-bloomed', JSON.stringify(open.map(p => p.id))); } catch {}
+    if (fresh.length) { const p = fresh[0], name = floraOf(p.species).name; panel.notice(p.pack ? `种子包开花了：是${name}${p.rare ? '，还是稀有色' : ''}！` : `${p.title || name}开花了${fresh.length > 1 ? `，还有另外 ${fresh.length - 1} 株` : ''}`); return; }
+    const level = levelOf(data); let was = 0; try { was = Number(localStorage.getItem('fred-cabin-level') ?? 0); localStorage.setItem('fred-cabin-level', String(level)); } catch {}
+    if (was && level > was) { const got = UNLOCKS.filter(([at]) => at > was && at <= level).map(u => u[3]).join('、'); panel.notice(`花园升到 ${level} 级 · 送了你们一个种子包${got ? ` · 解锁了${got}` : ''}`); }
   }
+
   const pointer = new THREE.Vector2(), raycaster = new THREE.Raycaster(), spot = new THREE.Vector3();
   const aim = e => { const r = canvas.getBoundingClientRect(); pointer.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); };
   // 指针下面是哪件物件：射线打到的第一个网格，顺着父节点往上找到带配置的那一层。随墙隐去的东西不算。
@@ -66,6 +85,15 @@ export function createInteract({ stage, view, placed, host, memory, plots, sound
     }
     return null;
   }
+  // 手指点不准：没正好点中时，找离手指最近的物件（屏幕上 40 像素以内，看物件的中心和头顶）。
+  function nearest(e) {
+    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, gap = 40;
+    for (const object of things) {
+      if (object.userData.hidden) continue; const { center, top } = info.get(object) ?? {}; if (!center) continue;
+      for (const point of [center, top]) { spot.copy(point).project(camera); if (spot.z > 1) continue; const d = Math.hypot((spot.x + 1) / 2 * r.width - x, (1 - spot.y) / 2 * r.height - y); if (d < gap) { gap = d; best = object; } }
+    }
+    return best;
+  }
   canvas.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; aim(e); dirty = true; byKey = false; }, { signal });
   canvas.addEventListener('pointerleave', () => { if (!byKey && !busy) { hot = null; dirty = false; } }, { signal });
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; }, { signal });
@@ -73,7 +101,7 @@ export function createInteract({ stage, view, placed, host, memory, plots, sound
   canvas.addEventListener('pointerup', e => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down = null; return; }
     down = null; aim(e); byKey = false;
-    const object = pick(); if (object) activate(object); else if (!busy) hot = null;
+    const object = pick() ?? (e.pointerType === 'touch' ? nearest(e) : null); if (object) activate(object); else if (!busy) hot = null;
   }, { signal });
   // 方向键在物件之间移动；Esc 放开当前选中的物件。（面板开着时由 panel.js 自己处理按键。）
   document.addEventListener('keydown', e => {
@@ -94,10 +122,12 @@ export function createInteract({ stage, view, placed, host, memory, plots, sound
     if (!isKey(object) && !memory.data) { hot = placed.find(isKey) ?? object; byKey = false; linger = performance.now() + 1800; return; }
     hot = object; busy = true; sound?.('key'); canvas.style.cursor = '';
     const facing = entry.turn || 0, azimuth = (entry.view ?? facing + (45 - facing) * .35) * Math.PI / 180;       // 从物件正面偏向默认视角的方向看过去
-    await view.closeUp(center, Math.max(radius, entry.memory ? 1.5 : entry.plant ? .75 : 1), azimuth, entry.wall ? 77 : 64, !isKey(object));       // 挂在墙上的东西平着看；给面板让出位置
+    const small = !entry.memory && !isKey(object), narrow = host.clientWidth < host.clientHeight * .8;
+    await view.closeUp(center, Math.max(radius, entry.memory ? 1.5 : entry.plant ? .75 : 1), azimuth, entry.wall ? 77 : small && narrow ? 50 : 64, !isKey(object));       // 墙上的东西平着看；手机上看花草从高处往下看，不被灌木挡住       // 挂在墙上的东西平着看；给面板让出位置
     if (isKey(object)) { if (memory.data) panel.askLock(() => memory.lock(), leave(object)); else panel.askKey(async phrase => { const right = await memory.unlock(phrase); sound?.(right ? 'ok' : 'error'); return right; }, leave(object)); }
     else if (entry.garden) panel.showGarden(leave(object));
     else if (entry.visitor) panel.showVisitor(entry.visitor, leave(object));
+    else if (entry.daily || entry.drop) panel.showClaim(entry, leave(object));
     else if (entry.plant) panel.showPlant(entry.plant, memory.data, () => { sound?.('ok'); plots.watered(object); }, leave(object));
     else panel.showMemory(entry, memory.data, leave(object));
   }

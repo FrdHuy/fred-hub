@@ -193,3 +193,33 @@ button.r3m-count:hover{background:#f6f1e4}
 .r3m-swatches i.is-seen{background:var(--c);opacity:1;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
 .r3m-swatches i.is-rare:after{content:'✦';position:absolute;right:-7px;top:-8px;font-size:9px;color:#c99a45}
 .r3m-small{font:13px/1.7 var(--font-ui);color:#90928a;margin-top:12px}
+/* 花瓶里的图鉴：按季节分组；没解锁的是「？？？」和什么时候能种；稀有色的圆点有一道流光 */
+.r3m-catalog h3{margin:14px 0 4px;font:11px var(--font-mono);letter-spacing:.2em;color:#90928a;font-weight:400}
+.r3m-catalog h3:first-child{margin-top:0}
+.r3m-kind{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #efe9db}
+.r3m-kind strong{font:400 16px/1.4 var(--font-literary)}
+.r3m-kind small{display:block;font:12px/1.5 var(--font-ui);color:#90928a}
+.r3m-kind em.is-now{margin-left:8px;padding:1px 7px;border-radius:999px;background:#e9f2dc;color:#5f7f3a;font:11px var(--font-ui);font-style:normal}
+.r3m-kind.is-locked strong{color:#b4b0a4}
+.r3m-swatches{flex:none}
+.r3m-swatches i.is-rare.is-seen{background:conic-gradient(from 0deg,var(--c),#fff6c8,var(--c),#fff6c8,var(--c));animation:r3-shimmer 3s linear infinite;box-shadow:0 0 6px 1px var(--c)}
+.r3m-bouquets i.is-rare{box-shadow:0 0 6px 1px currentColor}
+@keyframes r3-shimmer{to{filter:hue-rotate(25deg) brightness(1.15)}}
+.r3m-rare{margin:-4px 0 8px;font:12px var(--font-ui);letter-spacing:.14em;color:#b98a3c}
+.r3m-words{margin:0 0 10px;font:15px/1.8 var(--font-literary);color:#6f716a}
+.r3m-actions{display:flex;flex-wrap:wrap;gap:8px}
+.r3m-tend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:14px;padding-top:10px;border-top:1px solid #e8e3d6}
+.r3m-tend button{min-height:0;padding:6px 0;font:13px var(--font-ui);letter-spacing:.06em;color:#6f716a}
+.r3m-tend button.is-quiet{color:#a2a49a}.r3m-tend button.is-sure{color:#b34934}
+.r3m-form select{font-size:16px}
+/* 手机：所有面板都从底部升起、占满宽度，避开底部横条；输入框 16px（iPhone 点进去才不会放大页面） */
+@media(max-width:700px){
+  .r3-panel.is-plant,.r3-panel.is-wide{width:auto}
+  .r3-panel{padding-bottom:calc(22px + env(safe-area-inset-bottom));max-height:68svh}
+  .r3m-form input,.r3m-form textarea,.r3m-form select{font-size:16px}
+  .r3-key{bottom:calc(max(15svh,96px) + env(safe-area-inset-bottom));width:calc(100vw - 32px);box-sizing:border-box}
+  .r3-key input{width:100%;min-width:0;flex:1}
+  .r3-notice{max-width:calc(100vw - 32px);box-sizing:border-box;font-size:13px}
+  .r3m-kind small{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.r3m-swatches i.is-rare.is-seen{animation:none}}

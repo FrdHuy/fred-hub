@@ -61,7 +61,7 @@ export function createView({ camera, scene, renderer }, host, still = false) {
     if (saved || flight) { if (saved && previous) saved.distance *= fit / previous; return; }
     const offset = camera.position.clone().sub(controls.target);
     if (previous) offset.multiplyScalar(fit / previous);                 // 窗口变了：保持当前的缩放比例
-    else offset.setFromSphericalCoords(fit, rad(HOME.polar), rad(HOME.azimuth));
+    else offset.setFromSphericalCoords(fit * (camera.aspect < .8 ? .62 : 1), rad(HOME.polar), rad(HOME.azimuth));      // 手机竖屏：一开始拉近到小屋和花园，双指可以再拉远
     camera.position.copy(controls.target).add(offset); controls.update();
   }
   resize();
