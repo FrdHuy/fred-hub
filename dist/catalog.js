@@ -1,10 +1,10 @@
-import { panelCover } from './modules/bucketlist/cover.js?v=64';
-import travelData from './modules/travel/data.js?v=64';
-import { parseTravel, localNow, flight } from './modules/travel/trips.js?v=64';
-import notesData from './modules/stories/data.js?v=64';
-import { sortNotes } from './modules/stories/notes.js?v=64';
-import { typewriterMarkup } from './modules/stories/typewriter.js?v=64';
-import { machineMarkup } from './modules/gacha/machine.js?v=64';
+import { panelCover } from './modules/bucketlist/cover.js?v=65';
+import travelData from './modules/travel/data.js?v=65';
+import { parseTravel, localNow, flight } from './modules/travel/trips.js?v=65';
+import notesData from './modules/stories/data.js?v=65';
+import { sortNotes } from './modules/stories/notes.js?v=65';
+import { typewriterMarkup } from './modules/stories/typewriter.js?v=65';
+import { machineMarkup } from './modules/gacha/machine.js?v=65';
 
 // The boarding pass on the home page carries the next planned flight, or else the latest trip.
 function nextFlight() {

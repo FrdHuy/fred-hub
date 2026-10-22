@@ -1,13 +1,13 @@
-import data from './data.js?v=64';
-import { TYPES, dotDate, sortNotes, years } from './notes.js?v=64';
-import { unseal } from './seal.js?v=64';
-import { typewriterMarkup } from './typewriter.js?v=64';
-import { strike as strikeKey, setCarriage, carriageReturn, feed } from './carriage.js?v=64';
-import travelData from '../travel/data.js?v=64';
-import { parseTravel, localNow, flight } from '../travel/trips.js?v=64';
+import data from './data.js?v=65';
+import { TYPES, dotDate, sortNotes, years } from './notes.js?v=65';
+import { unseal } from './seal.js?v=65';
+import { typewriterMarkup } from './typewriter.js?v=65';
+import { strike as strikeKey, setCarriage, carriageReturn, feed } from './carriage.js?v=65';
+import travelData from '../travel/data.js?v=65';
+import { parseTravel, localNow, flight } from '../travel/trips.js?v=65';
 import { collectionPath } from '../../router.js';
-import { play as sound } from '../../sound.js?v=64';
-import { getGuest } from './guest.js?v=64';
+import { play as sound } from '../../sound.js?v=65';
+import { getGuest } from './guest.js?v=65';
 
 const esc = text => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const pad3 = n => String(n).padStart(3, '0');

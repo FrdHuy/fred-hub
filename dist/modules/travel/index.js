@@ -1,9 +1,9 @@
-import data from './data.js?v=64';
-import { parseTravel, stats, pax, localNow, monthYear, passDate, flight, pad2, FIELD } from './trips.js?v=64';
-import { createWord } from './flap.js?v=64';
-import { play as sound } from '../../sound.js?v=64';
-import notes from '../stories/data.js?v=64';
-import { noteForTrip } from '../stories/notes.js?v=64';
+import data from './data.js?v=65';
+import { parseTravel, stats, pax, localNow, monthYear, passDate, flight, pad2, FIELD } from './trips.js?v=65';
+import { createWord } from './flap.js?v=65';
+import { play as sound } from '../../sound.js?v=65';
+import notes from '../stories/data.js?v=65';
+import { noteForTrip } from '../stories/notes.js?v=65';
 import { collectionPath } from '../../router.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
