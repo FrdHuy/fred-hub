@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { ITERATIONS, toBase64, deriveKey, sealJSON, openJSON, sealBytes, fromBase64, writeToken, sha256 } from '../dist/room/vault.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), real = join(root, 'memories'), example = join(root, 'memories.example');
-const source = existsSync(real) ? real : example, out = join(root, 'dist/room/memories');
+// --example：不管有没有 memories/，都用占位内容（本地测试用；测完 git checkout dist/room/memories 换回真的）。
+const source = existsSync(real) && !process.argv.includes('--example') ? real : example, out = join(root, 'dist/room/memories');
 const read = name => existsSync(join(source, name)) ? readFileSync(join(source, name), 'utf8') : '';
 const lines = textFile => textFile.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
 

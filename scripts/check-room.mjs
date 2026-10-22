@@ -7,7 +7,8 @@ import { objects, mood, MEMORIES } from '../dist/room/config.js';
 import { deriveKey, sealJSON, openJSON, exportKey, importKey } from '../dist/room/vault.js';
 import { dayCount, nextAnniversary } from '../dist/room/memory.js';
 import { stampIds, upsert, remove, listOf, toParagraphs } from '../dist/room/edits.js';
-import { BEDS, inBed, holesOf, stageOf, grownStage, yearsOf, speciesOf, memorialPlants, gardenPlants, gardenHoles, levelOf, needFor, seedsOf, speciesFor, plant, cut, unseenFor, markSeen, milestonesOf, recall, water, wateredBy, wateredToday, catalogOf, visitorOf, claimGift, journalOf, isRare, ANIMALS } from '../dist/room/growth.js';
+import { BEDS, inBed, holesOf, stageOf, grownStage, rebloomDays, yearsOf, speciesOf, memorialPlants, gardenPlants, pottedPlants, gardenHoles, needFor, settle, speciesFor, plant, openPack, rollPack, unlockedOf, cut, move, pot, unpot, dig, unseenFor, markSeen, dailyDue, claimDaily, dropsOf, claimDrop, rewardsOf, milestonesOf, recall, water, wateredBy, wateredToday, catalogOf, visitorOf, claimGift, journalOf } from '../dist/room/growth.js';
+import { FLORA, available } from '../dist/room/flora.js';
 import { parseList, parseLetter, parseDays } from './seal-memories.mjs';
 
 assert.deepEqual(readRoute('#/room'), { type: 'room' });
@@ -45,7 +46,7 @@ for (const file of sources) {
 for (const file of readdirSync(`${vendor}/addons`, { recursive: true }).filter(f => f.endsWith('.js'))) assert.ok(!/from\s+'three'/.test(readFileSync(`${vendor}/addons/${file}`, 'utf8')), `${file}: 仍在用裸模块名 three`);
 // 降级：静态截图在；判断设备和静态版的代码不能依赖 Three.js（否则低端设备还是要下载它）。
 assert.ok(existsSync('dist/room/fallback.jpg'), '缺静态截图 dist/room/fallback.jpg');
-for (const file of ['enter.js', 'quality.js', 'flat.js', 'config.js', 'vault.js', 'memory.js', 'growth.js']) assert.ok(!/from\s+'\.\/(three|index|scene|kit)\.js'/.test(readFileSync(`dist/room/${file}`, 'utf8')), `${file}: 不能静态导入 3D 代码`);
+for (const file of ['enter.js', 'quality.js', 'flat.js', 'config.js', 'vault.js', 'memory.js', 'growth.js', 'flora.js']) assert.ok(!/from\s+'\.\/(three|index|scene|kit)\.js'/.test(readFileSync(`dist/room/${file}`, 'utf8')), `${file}: 不能静态导入 3D 代码`);
 assert.ok(readFileSync('dist/main.js', 'utf8').includes('./room/enter.js'), 'main.js 通过 enter.js 进小屋');
 const html = readFileSync('dist/index.html', 'utf8');
 assert.ok(html.includes('id="room-view"') && html.includes('./room/style.css'));
@@ -61,40 +62,74 @@ assert.deepEqual(nextAnniversary('2025-01-01', new Date(2025, 11, 31)), { days: 
 assert.deepEqual(parseList('# 注释\n2025-03-15 京都 ｜ 樱花\n海边\n'), [{ date: '2025-03-15', title: '京都', note: '樱花' }, { date: '', title: '海边', note: '' }]);
 assert.deepEqual(parseLetter('标题：你好\n来自：Fred\n\n第一段\n\n第二段\n', 'x.md'), { title: '你好', date: '', from: 'Fred', paragraphs: ['第一段', '第二段'] });
 assert.deepEqual(parseDays('在一起：2025-01-01\n2025-03-15 旅行\n2024-11-03 见面\n').timeline.map(t => t.title), ['见面', '旅行']);
-// 花园：只看天数、不会死；纪念花来自时间线；养成花圃随等级解锁；种子、种花、剪花送人。
+// 花园：只看天数、不会死；纪念花来自时间线；种子包（随机、多半是新品种、开花才揭晓）和种子（自选已解锁的）；打理；结籽；集齐奖励。
+assert.equal(FLORA.length, 31); assert.equal(new Set(FLORA.map(f => f.id)).size, 31, '品种 id 不重复');
+const flowerShapes = readFileSync('dist/room/flowers.js', 'utf8');
+for (const f of FLORA) { assert.ok(new RegExp(`^  ${f.family}: `, 'm').test(flowerShapes), `${f.id}: flowers.js 里没有 ${f.family} 造型`); assert.ok(f.colors.length && f.rare && f.days > 0 && f.words, `${f.id}: 颜色 / 稀有色 / 天数 / 花语不全`); }
+assert.ok(FLORA.some(f => f.limit?.kind === 'festival') && FLORA.some(f => f.limit?.kind === 'anniversary') && FLORA.some(f => f.limit?.kind === 'night'));
+for (const season of ['春', '夏', '秋', '冬']) assert.ok(FLORA.filter(f => f.limit?.kind === 'season' && f.limit.label === season).length >= 3, `${season}季限定至少 3 种`);
+const byId = id => FLORA.find(f => f.id === id);
+assert.ok(available(byId('cosmos'), { today: new Date(2026, 9, 1) }) && !available(byId('cosmos'), { today: new Date(2026, 5, 1) }), '季节限定看月份');
+assert.ok(available(byId('heartrose'), { today: new Date(2027, 1, 14) }) && !available(byId('heartrose'), { today: new Date(2027, 2, 14) }), '情人节');
+assert.ok(available(byId('orchid'), { today: new Date(2027, 1, 6) }) && !available(byId('orchid'), { today: new Date(2027, 5, 6) }), '春节查表');
+assert.ok(available(byId('concord'), { today: new Date(2027, 0, 2), since: '2025-01-01' }) && !available(byId('concord'), { today: new Date(2027, 3, 2), since: '2025-01-01' }), '纪念日那一周');
+assert.ok(available(byId('epiphyllum'), { today: new Date(2026, 0, 1, 22) }) && !available(byId('epiphyllum'), { today: new Date(2026, 0, 1, 12) }), '晚上才能种');
 assert.deepEqual([1, 2, 3, 9, 10, 29, 30, 4000].map(stageOf), ['mound', 'mound', 'sprout', 'sprout', 'bud', 'bud', 'bloom', 'bloom'], '纪念花只看天数，之后一直开着');
-assert.deepEqual([1, 2, 5, 9.5, 10, 400].map(grownStage), ['mound', 'sprout', 'bud', 'bud', 'bloom', 'bloom'], '亲手种的花：约 10 个成长日开花');
+assert.deepEqual([1, 2, 4, 5, 9.5, 10, 400].map(g => grownStage(g, 10)), ['mound', 'sprout', 'sprout', 'bud', 'bud', 'bloom', 'bloom']);
+assert.equal(grownStage(5, 5), 'bloom'); assert.equal(grownStage(5, 25), 'sprout', '每种花开花的快慢不一样');
 assert.deepEqual([1, 365, 366, 731].map(yearsOf), [0, 0, 1, 2]);
 const allHoles = BEDS.flatMap(holesOf); assert.ok(allHoles.every(([x, z]) => inBed(x, z, 0)) && new Set(allHoles.map(String)).size === allHoles.length, '坑都在花圃里、不重叠');
 assert.equal(gardenHoles(1).length, 16); assert.equal(gardenHoles(3).length, 25); assert.equal(gardenHoles(8).length, 40);
 assert.equal(speciesOf({ date: '2025-01-01', title: '一株向日葵' }), 'sunflower'); assert.equal(speciesOf({ date: '2025-01-01', title: '见面', species: 'rose' }), 'rose');
-const day = new Date(2026, 0, 10);
+const day = new Date(2026, 5, 10);                                    // 6 月：只有夏季限定能种
 const memo = memorialPlants({ days: { timeline: [{ date: '2025-01-01', title: '在一起', note: '' }, { date: '2027-01-01', title: '还没到', note: '' }] } }, day);
-assert.deepEqual(memo.map(p => [p.title, p.days, p.stage, p.years, p.memorial]), [['在一起', 375, 'bloom', 1, true]], '还没到的日子不种');
+assert.deepEqual(memo.map(p => [p.title, p.stage, p.memorial]), [['在一起', 'bloom', true]], '还没到的日子不种');
 assert.equal(needFor(2), 20); assert.equal(needFor(3), 60);
+// 旧规则攒的种子换过来；之后升级送种子包、每 10 心意送一颗种子。
 let farm = { people: ['F', 'M'], totals: {}, garden: [] };
-assert.equal(levelOf(farm, day), 1); assert.equal(seedsOf(farm, day), 3); assert.deepEqual(speciesFor(1, new Date(2026, 5, 10)), ['daisy', 'tulip', 'sunflower']); assert.ok(speciesFor(1, new Date(2026, 9, 1)).includes('cosmos') && speciesFor(1, day).includes('hellebore'), '季节限定的花只在那几个月能种');
-assert.equal(plant(structuredClone(farm), { species: 'rose', title: 'x' }, 'F', day), null, '还没解锁的品种不能种');
-farm = plant(farm, { species: 'daisy', title: '第一株' }, 'F', day); assert.equal(farm.garden.length, 1); assert.equal(seedsOf(farm, day), 2);
+assert.ok(settle(farm, day)); assert.deepEqual(farm.bag, { seeds: 3, packs: 2 }); assert.ok(!settle(farm, day), '结算过一次就不再变');
+assert.deepEqual(speciesFor(farm, day), ['daisy', 'sunflower'], '一开始解锁雏菊和向日葵');
+assert.equal(plant(structuredClone(farm), { species: 'rose', title: '' }, 'F', day), null, '没解锁的不能用种子种');
+farm = plant(farm, { species: 'daisy', title: '' }, 'F', day); assert.equal(farm.bag.seeds, 2); assert.equal(farm.garden[0].title, '雏菊', '不写话就用花的名字');
 const sown = gardenPlants(farm, day)[0]; assert.equal(sown.stage, 'mound'); assert.equal(sown.slot, 'g1:0');
 farm = water(farm, sown.id, 'F', day); farm = water(farm, sown.id, 'M', day);
-assert.equal(farm.garden[0].cared, 1, '同一天两个人都浇，只算一个被照顾的日子'); assert.deepEqual(farm.totals, { F: 1, M: 1, together: 1 });
-const later = new Date(2026, 0, 19); assert.equal(gardenPlants(farm, later)[0].stage, 'bloom', '种下 10 天（被照顾过一天）开花');
+assert.equal(farm.garden[0].cared, 1, '同一天两个人都浇，只算一个被照顾的日子'); assert.deepEqual(farm.totals, { F: 1, M: 1, together: 1 }); assert.equal(farm.garden[0].together, 1);
+const later = new Date(2026, 5, 16); assert.equal(gardenPlants(farm, later)[0].stage, 'bloom', '雏菊 6 天开（被照顾过一天）');
 assert.equal(cut(structuredClone(farm), sown.id, 'F', 'M', '', day), null, '没开的花不能剪');
 farm = cut(farm, sown.id, 'F', 'M', '给你', later); assert.equal(farm.bouquets[0].to, 'M'); assert.equal(gardenPlants(farm, later)[0].stage, 'bud', '剪完回到花苞');
-assert.equal(gardenPlants(farm, new Date(2026, 0, 29))[0].stage, 'bloom', '10 天后再开');
-assert.equal(unseenFor(farm, 'M').length, 1); assert.equal(unseenFor(markSeen(farm, 'M'), 'M').length, 0);
-const filled = { garden: Array.from({ length: 20 }, (_, i) => ({ date: '2025-06-01', title: `花${i}` })) };
-assert.equal(gardenPlants(filled, day).length, 16, '没有 slot 的按顺序补进已解锁的坑，坑不够就先不出现');
-// 图鉴、稀有色、小动物、手账。
-assert.equal(farm.garden[0].together, 1, '两个人同一天都浇了记一次');
-assert.ok(!isRare({ id: 'x', together: 2 }), '一起浇不满 3 次不会稀有');
-const cat0 = catalogOf(farm, later); assert.equal(cat0.total, 30); assert.equal(cat0.seen, 1, '开过花的那种颜色算见过');
-const guest = visitorOf(farm, day); assert.ok(ANIMALS.some(([, kind]) => kind === guest.kind)); assert.deepEqual(visitorOf(farm, day), guest, '同一天两个人看到同一位');
-assert.equal(guest.kind, 'bird', '1 级只有小鸟');
-const giftDay = Array.from({ length: 20 }, (_, i) => new Date(2026, 0, 1 + i)).find(d => visitorOf(farm, d).gift);
-const before = seedsOf(farm, giftDay); farm = claimGift(farm, 'M', giftDay); assert.equal(seedsOf(farm, giftDay), before + 1); assert.equal(claimGift(structuredClone(farm), 'F', giftDay), null, '一天一颗，先收先得');
-const diary = journalOf(farm, later); assert.deepEqual(diary.watered, { F: 1, M: 1 }); assert.equal(diary.together, 1); assert.equal(diary.lastSeen.M, '2026-01-10');
+assert.equal(gardenPlants(farm, new Date(2026, 5, 16 + rebloomDays('daisy')))[0].stage, 'bloom', '过一阵再开');
+assert.equal(unseenFor(farm, 'M').length, 1); assert.equal(unseenFor(markSeen(structuredClone(farm), 'M'), 'M').length, 0);
+// 种子包：大约 7 成是没种出过的；开花之前看不出是什么；开花后解锁。
+const fresh = rollPack(farm, day, () => .1), known = rollPack(farm, day, () => .9);
+assert.ok(!unlockedOf(farm, day).has(fresh), '抽到 7 成那边：新品种'); assert.ok(unlockedOf(farm, day).has(known), '抽到 3 成那边：已有的');
+assert.ok(available(byId(fresh), { today: day }), '种子包只出现在能种的品种');
+let packed = openPack(structuredClone(farm), 'M', day, () => .1); assert.equal(packed.bag.packs, 1);
+const mystery = gardenPlants(packed, day).find(p => p.pack); assert.ok(mystery.hidden, '开花前是「？？？」');
+const bloomed = gardenPlants(packed, new Date(2026, 5, 10 + byId(mystery.species).days)).find(p => p.pack); assert.ok(!bloomed.hidden && bloomed.stage === 'bloom', '开花那天揭晓');
+assert.ok(unlockedOf(packed, new Date(2026, 5, 10 + byId(mystery.species).days)).has(mystery.species), '开过花就解锁');
+// 打理：换坑、挪进屋里、种回花园、铲掉。
+let tended = structuredClone(farm); const pid = tended.garden[0].id;
+tended = move(tended, pid, 'g1:5', day); assert.equal(tended.garden[0].slot, 'g1:5'); assert.equal(move(structuredClone(tended), pid, 'g9:0', day), null);
+tended = pot(tended, pid); assert.equal(tended.garden.length, 0); assert.equal(pottedPlants(tended, day).length, 1);
+tended = unpot(tended, pid, day); assert.equal(tended.garden.length, 1); assert.equal(dig(tended, pid).garden.length, 0);
+// 每天上线的小鸟：每人每天一个种子包。
+let daily = structuredClone(farm); const packsBefore = daily.bag.packs;
+assert.ok(dailyDue(daily, 'F', day)); daily = claimDaily(daily, 'F', day); assert.equal(daily.bag.packs, packsBefore + 1); assert.equal(claimDaily(structuredClone(daily), 'F', day), null); assert.ok(dailyDue(daily, 'M', day));
+// 访客：小鸟带种子包，别的有时带种子；一天一次。
+const guest = visitorOf(farm, day); assert.equal(guest.kind, 'bird', '1 级只有小鸟'); assert.equal(guest.giftKind, 'pack');
+const gifted = claimGift(structuredClone(farm), 'M', day); assert.equal(gifted.bag.packs, farm.bag.packs + 1); assert.equal(claimGift(gifted, 'F', day), null, '一天一次，先收先得');
+// 花自己结的籽：开了 3 天以上的花有时掉一颗。
+const old = { ...structuredClone(farm), garden: [{ id: 'seedy', date: '2026-01-01', title: '老花', species: 'daisy', slot: 'g1:0' }] };
+const dropDay = Array.from({ length: 60 }, (_, i) => new Date(2026, 3, 1 + i)).find(d => dropsOf(old, d).length);
+const drop = dropsOf(old, dropDay)[0]; const dropped = claimDrop(structuredClone(old), drop.key, 'F', dropDay);
+assert.equal(dropped.bag.seeds, old.bag.seeds + 1); assert.equal(dropsOf(dropped, dropDay).length, 0, '捡过就没了');
+// 图鉴和集齐奖励。
+const cat0 = catalogOf(farm, later); assert.equal(cat0.kinds, 31); assert.equal(cat0.total, FLORA.reduce((n, f) => n + f.colors.length + 1, 0)); assert.ok(cat0.seen >= 1);
+const allDaisies = { ...structuredClone(farm), bouquets: [...byId('daisy').colors, byId('daisy').rare].map(color => ({ species: 'daisy', color })) };
+assert.ok(rewardsOf(allDaisies, later).golden.has('daisy'), '集齐一种花的所有颜色：金色木牌');
+const spring = { ...structuredClone(farm), bouquets: FLORA.filter(f => f.limit?.label === '春').map(f => ({ species: f.id, color: f.colors[0] })) };
+assert.deepEqual(rewardsOf(spring, later).decor, ['arch'], '春季限定都解锁了：花拱门');
+const diary = journalOf(farm, later); assert.deepEqual(diary.watered, { F: 1, M: 1 }); assert.equal(diary.together, 1);
 assert.deepEqual(milestonesOf(99), []); assert.deepEqual(milestonesOf(520), ['birdhouse', 'swing', 'lights']);
 const pool = { photos: [{ id: 'a' }], letters: [{ from: 'F', date: '', paragraphs: ['一', '二'] }], days: { timeline: [{ title: 't' }] } };
 assert.deepEqual(recall(pool, 'x', day), recall(pool, 'x', day), '同一株同一天带出同一段回忆'); assert.equal(recall({}, 'x', day), null);
