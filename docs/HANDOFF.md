@@ -24,6 +24,8 @@
 | 3D 小屋 `#/room`（dist/room/**、dist/vendor/three-0.170.0/**、scripts/vendor-three.mjs、scripts/check-room.mjs；共享：index.html 加 #room-view 与样式链接、router.js 加 room 路由、main.js showRoom 与路由分支；设计 docs/design/room.md） | Claude Code | 分支 `claude/room-3d`，第 1 阶段完成，未合入 main、未推送 |
 | wheel | 已删除（v0.35.2，Fred 决定） | 源码、compass.png 与相关 CSS 已移除 |
 
+| 旅行照片公开副本、录入脚本及检查 | Dot（独立副本） | 补丁已交接，未推送或部署 |
+
 开始任务前填写自己的范围；结束更新状态。表格不是程序锁，也不会自动通知另一个 agent。
 
 ## Changes
@@ -229,3 +231,9 @@ Fred 体验反馈优先。按指定模块添加数据模型/编辑能力时，�
 - 两个人的小屋 · 线上第 4 步：图鉴、小动物、手账（Fred-Personal-Site-cabin，claude/couple-cabin）：growth.js 加季节限定花、稀有色、catalogOf / visitorOf / claimGift / journalOf；新 animals.js（小鸟 / 刺猬 / 兔子 / 猫）、objects/notebook.js（长椅上的手账）；plots.js 放今天的访客、三种季节花的造型；panel.js 手账（这些天 / 图鉴）和访客卡片。验证：无头 Chrome 开锁后打开手账两页、点今天的访客（刺猬）；check-room 加图鉴 / 访客 / 收种子 / 手账测试。
 - 两个人的小屋合入 main 上线（Fred 2026-10-14）：分支 claude/couple-cabin 合并，资源 v63。线上第一次用到 Upstash（Vercel 环境变量 KV_REST_API_URL / TOKEN）；第一个开锁的人会把 sealed.js 的内容导入线上，之后以线上为准。小屋的工作目录 ../Fred-Personal-Site-cabin 仍保留（真实的 memories/ 只在那里）。
 - 花园第二版 + 手机端（Fred 2026-10-22，Fred-Personal-Site-cabin → main）：新增 dist/room/flora.js（31 种花、限定规则、花语）、flowers.js（造型）；growth.js 改为种子袋（种子 / 种子包、settle 迁移旧数据）、按品种的开花天数、开花才揭晓、解锁、打理（换坑 / 花盆 / 铲掉）、每天上线的小鸟、自然结籽、集齐奖励；plots.js 稀有色发光与亮点、窗台花盆、小布袋、庭院灯上的小鸟、奖励装饰；panel.js 花瓶图鉴、植物打理、种子包、领取卡片；interact.js 开花提醒、触摸吸附、首访提示；view.js 竖屏拉近；style.css 手机面板。验证：check-room 新规则测试；无头 Chrome 走完 领种子包 → 拆种子包 → 用种子种花 → 花瓶图鉴 → 挪进屋里；手机尺寸用真实触摸事件测了点物件旁边、拖动、面板宽度、输入框字号。
+
+
+## 2026-12-14 · 旅行照片隐私补丁（仅本地）
+- 基于公开 main 的 `8eb3bf6`。只改旅行 JPEG 公开副本、录入脚本和旅行检查；不改网站页面、城市标签、旅行表单数据或原图。清除 26 张 JPEG 的非显示所需元数据，其中 24 张被旅行数据引用；保留 JPEG 图像编码、ICC 和 EXIF 朝向。
+- `scripts/travel-recorder.mjs` 在临时目录转换、清理和校验结果，再写入照片目录。转换失败或结果不是有效的 JPEG 结构，一律不保存，不再使用原始字节兜底。`scripts/check-travel.mjs` 检查公开文件夹和回归样例。手动拷入文件后也应运行此检查。
+- 验证：项目与旅行检查通过；26 张解码像素、ICC 和朝向逐一对比一致；通过本地上传接口测试正常、转换失败和无效 JPEG 三条路径（用替身模拟 macOS sips，未在实际 Mac 上执行）。下一步：如果 Fred 要采用，先核对他的本地未提交改动、应用前做 `git apply --check`，并在 Mac 上用一张测试照片验证。线上、缓存与 Git 旧版本均未改。

@@ -3,10 +3,11 @@
 // the country and the nearest airport code; add dates, days, companions, a line and a photo; save → the fill-in form
 // (docs/旅行行程-填写.md) and the site's data (dist/modules/travel/data.js) are both written.
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { spawnSync, execFile, execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { publicJpeg } from './lib/public-jpeg.mjs';
 import { detectProxy } from './lib/proxy.mjs';
 import { parseTravelForm, formSource, dataSource } from './lib/travel-import.mjs';
 import { airportsFromCsv, airportChoices, placeFrom } from './lib/places.mjs';
@@ -62,10 +63,18 @@ function save(data) {
 function savePhoto(buffer, name) {
   const base = String(name).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'trip';
   let file = `${base}.jpg`, n = 2; while (existsSync(new URL(file, photos))) file = `${base}-${n++}.jpg`;
-  const temp = join(tmpdir(), `fred-photo-${Date.now()}`); writeFileSync(temp, buffer);
-  try { execFileSync('sips', ['-Z', '1600', '-s', 'format', 'jpeg', '-s', 'formatOptions', '84', temp, '--out', new URL(file, photos).pathname], { stdio: 'ignore' }); }
-  catch { writeFileSync(new URL(file, photos), buffer); }
-  rmSync(temp, { force: true });
+  const tempDir = mkdtempSync(join(tmpdir(), 'fred-photo-'));
+  const input = join(tempDir, 'original'), converted = join(tempDir, 'converted.jpg');
+  try {
+    writeFileSync(input, buffer);
+    execFileSync('sips', ['-Z', '1600', '-s', 'format', 'jpeg', '-s', 'formatOptions', '84', input, '--out', converted], { stdio: 'ignore' });
+    const clean = publicJpeg(readFileSync(converted));
+    writeFileSync(new URL(file, photos), clean, { flag: 'wx' });
+  } catch {
+    throw new Error('照片转换或隐私清理失败，没有保存未清理的照片。请尝试导出为 JPEG 后重新导入。');
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
   return file;
 }
 

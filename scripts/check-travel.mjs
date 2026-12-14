@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { publicJpeg } from './lib/public-jpeg.mjs';
 import { parseTravel, stats, pax, daysUntil, flapText, readDate, monthYear, passDate, flipPath, localNow, CHARSET, FIELD } from '../dist/modules/travel/trips.js';
 
 const today = { year: 2026, month: 9, day: 29 };
@@ -74,3 +76,31 @@ assert.deepEqual(airportChoices(iceland, { lat: 64.14, lon: -21.9 }).map(a => a.
 const kyoto = placeFrom({ name: 'Kyoto', lat: '35.02', lon: '135.75', display_name: 'Kyoto, Kyoto Prefecture, Japan', address: { city: 'Kyoto', country: 'Japan', country_code: 'jp' } });
 assert.deepEqual([kyoto.name, kyoto.country, kyoto.countryCode], ['Kyoto', '日本', 'JP']);
 console.log('PASS: travel recorder — form round trip, airport table, nearest airport, city lookup');
+
+// A progressive synthetic JPEG, plus an orientation/profile and several private metadata carriers.
+const pixels = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wgARCAACAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAVAQEBAAAAAAAAAAAAAAAAAAAEBf/aAAwDAQACEAMQAAABni0D/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABAH/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxB//9k=', 'base64');
+const segment = (id, body) => {
+  const header = Buffer.from([0xff, id, 0, 0]);
+  header.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([header, body]);
+};
+const exif = Buffer.from('4578696600004d4d002a00000008000201120003000000010006000088250004000000010000002600000000000100010002000000024e00000000000000', 'hex');
+const icc = segment(0xe2, Buffer.from('ICC_PROFILE\0\x01\x01synthetic-profile'));
+const app = Buffer.concat([
+  segment(0xe1, exif), segment(0xe1, Buffer.from('http://ns.adobe.com/xap/1.0/\0GPSLatitude=synthetic')),
+  icc, segment(0xed, Buffer.from('Photoshop 3.0\0location')), segment(0xfe, Buffer.from('location')),
+]);
+const jfifEnd = 2 + 2 + pixels.readUInt16BE(4);
+const tagged = Buffer.concat([pixels.subarray(0, jfifEnd), app, pixels.subarray(jfifEnd), Buffer.from('private trailer')]);
+const cleaned = publicJpeg(tagged);
+const onlyOrientation = Buffer.from('ffe100224578696600004d4d002a00000008000101120003000000010006000000000000', 'hex');
+assert.deepEqual(cleaned, Buffer.concat([pixels.subarray(0, jfifEnd), onlyOrientation, icc, pixels.subarray(jfifEnd)]));
+assert.deepEqual(publicJpeg(cleaned), cleaned);
+assert.throws(() => publicJpeg(Buffer.from('not a photo')), /JPEG/);
+assert.throws(() => publicJpeg(pixels.subarray(0, -2)), /JPEG/);
+const publicPhotos = new URL('../dist/modules/travel/photos/', import.meta.url);
+for (const name of readdirSync(publicPhotos).filter(name => /\.jpe?g$/i.test(name))) {
+  const bytes = readFileSync(new URL(name, publicPhotos));
+  assert.ok(publicJpeg(bytes).equals(bytes), `${name} 包含不允许公开的 JPEG 元数据`);
+}
+console.log('PASS: public travel JPEG metadata, orientation/ICC, progressive scans and publish-folder guard');
